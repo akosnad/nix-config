@@ -2,8 +2,7 @@
   description = "akosnad's nix infrastructure";
 
   inputs = {
-    nixpkgs.url = "https://channels.nixos.org/nixos-26.05/nixexprs.tar.zst";
-    nixpkgs-unstable.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst";
+    nixpkgs.url = "https://channels.nixos.org/nixos-26.11/nixexprs.tar.zst";
 
     flake-parts = {
       url = "github:hercules-ci/flake-parts";
@@ -16,7 +15,7 @@
 
     import-tree.url = "github:vic/import-tree";
 
-    home-manager.url = "github:nix-community/home-manager/release-26.05";
+    home-manager.url = "github:nix-community/home-manager/release-26.11";
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
 
     firefox-addons = {
@@ -37,7 +36,7 @@
     };
 
     stylix = {
-      url = "github:/nix-community/stylix/release-26.05";
+      url = "github:/nix-community/stylix/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.tinted-schemes.follows = "tinted-schemes";
     };
@@ -75,7 +74,7 @@
     };
 
     lanzaboote = {
-      url = "github:nix-community/lanzaboote/v1.0.0";
+      url = "github:nix-community/lanzaboote/v1.2.0";
     };
 
     nixbot.url = "github:Mic92/nixbot";
@@ -87,19 +86,18 @@
     };
 
     nix-topology = {
-      url = "github:/oddlama/nix-topology/83d8b9da90323d4c9fc5b11919ea21c495b8e3d6";
+      url = "github:/oddlama/nix-topology/82f6a84d776777226ea86f62e38065845c90a95a";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    nixos-wsl.url = "github:nix-community/NixOS-WSL/release-26.05";
-
-    niri-flake.url = "github:sodiboo/niri-flake";
+    # TODO: switch to `release-26.11` once branched off
+    nixos-wsl.url = "github:nix-community/NixOS-WSL/05721a428830972f025a8575b1a19c418d422d1b";
 
     obelisk.url = "github:obeli-sk/obelisk/latest";
 
     glide = {
       url = "github:glide-browser/glide.nix";
-      inputs.nixpkgs.follows = "nixpkgs-unstable";
+      inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };
 

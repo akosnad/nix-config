@@ -1,16 +1,5 @@
-{ lib, inputs, ... }:
+{ lib, ... }:
 {
-  flake.overlays.matrix-bridges-unstable = final: _prev:
-    let
-      pkgsUnstable = import inputs.nixpkgs-unstable {
-        config = import ../../../base/nixpkgs/_nixpkgs-config.nix;
-        system = final.stdenv.hostPlatform.system;
-      };
-    in
-    {
-      inherit (pkgsUnstable) mautrix-meta mautrix-whatsapp;
-    };
-
   flake.modules.nixos."hosts/uranus" = { config, ... }:
     let
       commonSettings = {
