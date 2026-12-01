@@ -15,7 +15,7 @@ in
         settings = {
           server_url = "https://ts.${baseDomain}";
           policy.mode = "file";
-          ephemeral_node_inactivity_timeout = "5m";
+          node.ephemeral.inactivity_timeout = "5m";
           database.type = "sqlite";
           dns = {
             magic_dns = true;

@@ -1,4 +1,3 @@
-{ inputs, ... }:
 {
   flake.modules.homeManager.iamb =
     { config, ... }:
@@ -37,16 +36,5 @@
         ".local/share/iamb"
         ".cache/iamb/profiles"
       ];
-    };
-
-  flake.overlays.iamb-unstable = final: _prev:
-    let
-      pkgsUnstable = import inputs.nixpkgs-unstable {
-        config = import ../base/nixpkgs/_nixpkgs-config.nix;
-        system = final.stdenv.hostPlatform.system;
-      };
-    in
-    {
-      inherit (pkgsUnstable) iamb;
     };
 }

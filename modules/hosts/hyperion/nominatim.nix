@@ -32,7 +32,7 @@
       environment = (lib.removeAttrs config.systemd.services.nominatim.environment [ "PATH" "PYTHONPATH" ]) // {
         PYTHONPATH =
           let
-            extraPackages = pkgs.python3.withPackages (ps: with ps; [ pyosmium ]);
+            extraPackages = pkgs.python3.withPackages (ps: with ps; [ osmium ]);
           in
           "${extraPackages}/lib/${extraPackages.passthru.libPrefix}/site-packages:" + config.systemd.services.nominatim.environment.PYTHONPATH;
       };
