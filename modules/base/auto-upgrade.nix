@@ -5,8 +5,8 @@
       # This avoids accidental auto-upgrades when working locally.
       isClean = inputs.self ? rev;
       hasRebootWindow = config.system.autoUpgrade.rebootWindow != null;
-      buildbotApi = "https://buildbot.fzt.one/api/v2";
-      systemAttr = "${config.system.autoUpgrade.flake}#checks.${config.nixpkgs.hostPlatform.system}.nixos-${config.networking.hostName}";
+      ciApi = "https://ci.fzt.one/api/repos/github/akosnad/nix-config";
+      systemAttr = "checks.${config.nixpkgs.hostPlatform.system}.nixos-${config.networking.hostName}";
       autoUpgradeSubstituters = [
         "https://cache.nixos.org/"
         "https://nix.fzt.one/"
@@ -60,27 +60,7 @@
               name = "check-nixos-upgrade";
               runtimeInputs = with pkgs; [ curl jq ];
               text = ''
-                lastModified() {
-                  nix flake metadata "$1" --refresh --json | jq '.lastModified'
-                }
-                revision() {
-                  nix flake metadata "$1" --refresh --json | jq -r '.revision'
-                }
-
-                checkBuilt() {
-                  # change for given revision
-                  change="$(curl -fs "${buildbotApi}/changes?field=revision&field=changeid" | jq -r ".changes[] | select(.revision == \"""$2""\") | .changeid" | sort -nr | head -n1)"
-                  # builder for given host
-                  builder="$(curl -fs "${buildbotApi}/builders?field=name&field=builderid" | jq -r ".builders[] | select(.name == \"""$1""\") | .builderid")"
-                  # latest build for given change and builder
-                  build="$(curl -fs "${buildbotApi}/changes/$change/builds?builderid__eq=$builder" | jq -Mcr '.builds | sort_by(.number) | reverse | first')"
-
-                  # check if build start date is not older than last revision (sanity check)
-                  test "$(jq -r '.started_at' <<< "$build")" -gt "$upstreamModified"
-
-                  # check if build has completed and is successful
-                  jq -e '.complete and .results == 0' <<< "$build" > /dev/null
-                }
+                # check if system derivation is built upstream (i.e. by CI/CD or available from substituters)
 
                 # it's important we query upstream once. it keeps this upgrade invocation atomic
                 upstream="$(curl -fsL https://api.github.com/repos/akosnad/nix-config/commits/HEAD)"
@@ -88,12 +68,22 @@
                 upstreamRevision="$(jq -r .sha <<<"$upstream")"
 
                 # check if latest upstream config is newer than current
-                test "$upstreamModified" -gt "$(lastModified "self")"
+                selfModified="$(nix flake metadata self --json | jq '.lastModified')"
+                test "$upstreamModified" -gt "$selfModified"
 
-                # check if system derivation is built upstream (i.e. by CI/CD or available from substituters)
-                checkBuilt "${config.system.autoUpgrade.flake}#checks.${config.nixpkgs.hostPlatform.system}.nixos-${config.networking.hostName}" "$upstreamRevision"
+                build="$(curl -fsSL "${ciApi}/builds" | jq "[.items[] | select(.commit_sha == \"$upstreamRevision\")][0]")"
+                buildNum="$(jq -r '.number' <<< "$build")"
+
+                # check if build start date is not older than last revision (sanity check)
+                test "$(jq -r '.started_at' <<< "$build" | date -f- '+%s')" -gt "$upstreamModified"
+
+                # check if build has completed and is successful
+                jq -e '.status == "succeeded"' <<< "$build" > /dev/null
+
+                # at this point we have a build we can use for upgrading to
 
                 printf 'NIXOS_FLAKE_UPSTREAM_REV=%s\n' "$upstreamRevision" > /run/nixos-upgrade/env
+                printf 'NIXOS_CI_BUILD_NUM=%s\n' "$buildNum" >> /run/nixos-upgrade/env
               '';
             });
 
@@ -102,20 +92,8 @@
               name = "nixos-upgrade";
               runtimeInputs = with pkgs; [ coreutils curl jq nix systemd ];
               text = ''
-                revision() {
-                  nix flake metadata "$1" --refresh --json | jq -r '.revision'
-                }
-
                 getSystemPath() {
-                  # change for given revision
-                  change="$(curl -fs "${buildbotApi}/changes?field=revision&field=changeid" | jq -r ".changes[] | select(.revision == \"""$2""\") | .changeid" | sort -nr | head -n1)"
-                  # builder for given host
-                  builder="$(curl -fs "${buildbotApi}/builders?field=name&field=builderid" | jq -r ".builders[] | select(.name == \"""$1""\") | .builderid")"
-                  # latest build for given change and builder
-                  build="$(curl -fs "${buildbotApi}/changes/$change/builds?builderid__eq=$builder" | jq -Mcr '.builds | sort_by(.number) | reverse | first')"
-                  buildnumber="$(jq -r '.number' <<< "$build")"
-
-                  outPath="$(curl -fs "${buildbotApi}/builders/$builder/builds/$buildnumber/properties" | jq -r '.properties[0].out_path[0]')"
+                  outPath="$(curl -fsSL "${ciApi}/builds/$NIXOS_CI_BUILD_NUM/attrs" | jq -r "[.items[] | select(.attr == \"${systemAttr}\")][0].outputs.out")"
                   nix-store --realise "$outPath" --no-fallback --max-silent-time 300 --timeout 1800 --option substituters '${builtins.concatStringsSep " " autoUpgradeSubstituters}'
                 }
 
@@ -153,8 +131,7 @@
                   ''}
                 }
 
-                newRevision="$NIXOS_FLAKE_UPSTREAM_REV"
-                newPath="$(getSystemPath "${systemAttr}" "$newRevision")"
+                newPath="$(getSystemPath)"
                 apply "$newPath"
               '';
             }));
