@@ -48,13 +48,7 @@ creation_rules:
           - *hyperion
         pgp:
           - *akos
-  - path_regex: modules/buildbot/master/secrets.ya?ml$
-    key_groups:
-      - age:
-          - *hyperion
-        pgp:
-          - *akos
-  - path_regex: modules/buildbot/worker/secrets.ya?ml$
+  - path_regex: modules/ci/secrets.ya?ml$
     key_groups:
       - age:
           - *hyperion

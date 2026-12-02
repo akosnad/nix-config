@@ -78,11 +78,7 @@
       url = "github:nix-community/lanzaboote/v1.0.0";
     };
 
-    buildbot-nix = {
-      url = "github:nix-community/buildbot-nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-      inputs.treefmt-nix.follows = "treefmt-nix";
-    };
+    nixbot.url = "github:Mic92/nixbot";
 
     hercules-ci-effects = {
       url = "github:hercules-ci/hercules-ci-effects";

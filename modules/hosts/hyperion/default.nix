@@ -21,8 +21,7 @@
       nix-cache-proxy
       urbit
       esphome-updater
-      buildbot-master
-      buildbot-worker
+      ci
       renovate
       obelisk
     ] ++ [{
