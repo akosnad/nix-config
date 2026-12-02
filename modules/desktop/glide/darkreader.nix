@@ -150,6 +150,7 @@
               "falstad.com"
               "demo.frigate.video"
               "media.home.arpa"
+              "ci.fzt.one"
             ];
           };
       };
