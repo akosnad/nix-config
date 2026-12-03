@@ -61,17 +61,20 @@
               runtimeInputs = with pkgs; [ curl jq ];
               text = ''
                 # check if system derivation is built upstream (i.e. by CI/CD or available from substituters)
-
                 # it's important we query upstream once. it keeps this upgrade invocation atomic
+
+                # find latest commit on default branch
                 upstream="$(curl -fsL https://api.github.com/repos/akosnad/nix-config/commits/HEAD)"
                 upstreamModified="$( (jq -r .commit.committer.date | date -f- "+%s") <<<"$upstream")"
-                upstreamRevision="$(jq -r .sha <<<"$upstream")"
+                upstreamTreeHash="$(jq -r .commit.tree.sha <<<"$upstream")"
 
-                # check if latest upstream config is newer than current
+                # check if latest upstream config is newer than current (sanity check)
                 selfModified="$(nix flake metadata self --json | jq '.lastModified')"
                 test "$upstreamModified" -gt "$selfModified"
 
-                build="$(curl -fsSL "${ciApi}/builds" | jq "[.items[] | select(.commit_sha == \"$upstreamRevision\")][0]")"
+                # find latest build corresponding for the found tree hash
+                # result is ordered by build number descending
+                build="$(curl -fsSL "${ciApi}/builds" | jq "[.items[] | select(.tree_hash == \"$upstreamTreeHash\")][0]")"
                 buildNum="$(jq -r '.number' <<< "$build")"
 
                 # check if build start date is not older than last revision (sanity check)
@@ -80,9 +83,7 @@
                 # check if build has completed and is successful
                 jq -e '.status == "succeeded"' <<< "$build" > /dev/null
 
-                # at this point we have a build we can use for upgrading to
-
-                printf 'NIXOS_FLAKE_UPSTREAM_REV=%s\n' "$upstreamRevision" > /run/nixos-upgrade/env
+                # at this point we have a build we can do the upgrade to
                 printf 'NIXOS_CI_BUILD_NUM=%s\n' "$buildNum" >> /run/nixos-upgrade/env
               '';
             });
@@ -92,8 +93,9 @@
               name = "nixos-upgrade";
               runtimeInputs = with pkgs; [ coreutils curl jq nix systemd ];
               text = ''
-                getSystemPath() {
+                getSystemClosure() {
                   outPath="$(curl -fsSL "${ciApi}/builds/$NIXOS_CI_BUILD_NUM/attrs" | jq -r "[.items[] | select(.attr == \"${systemAttr}\")][0].outputs.out")"
+                  # fetch and return store path of built system closure
                   nix-store --realise "$outPath" --no-fallback --max-silent-time 300 --timeout 1800 --option substituters '${builtins.concatStringsSep " " autoUpgradeSubstituters}'
                 }
 
@@ -120,7 +122,7 @@
                     if canReboot; then
                       # we're inside the reboot window or no window is defined
                       "$profile"/bin/switch-to-configuration "boot"
-                      shutdown -r +1 "Rebooting due to auto-upgrade"
+                      shutdown -r +1 "nixos-upgrade: rebooting now to apply upgrade"
                     else
                       # we're outside the reboot window
                       "$profile"/bin/switch-to-configuration "${config.system.autoUpgrade.operation}"
@@ -131,7 +133,7 @@
                   ''}
                 }
 
-                newPath="$(getSystemPath)"
+                newPath="$(getSystemClosure)"
                 apply "$newPath"
               '';
             }));
