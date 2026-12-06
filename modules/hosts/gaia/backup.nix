@@ -74,6 +74,7 @@
           };
           mkSecrets = names: lib.genAttrs names (_: secretsCommonOpts);
         in
+        { backup-ssh-key = { }; } //
         mkSecrets [
           "restic-hass-password"
           "restic-persist-password"
