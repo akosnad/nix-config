@@ -7,7 +7,10 @@ let
 
       systemd.user.services = {
         waypipe-client = {
-          Unit.Description = "Runs waypipe on startup to support SSH forwarding";
+          Unit = {
+            Description = "Runs waypipe on startup to support SSH forwarding";
+            After = "graphical-session.target";
+          };
           Service = {
             ExecStartPre = "${lib.getExe' pkgs.coreutils "mkdir"} %h/.waypipe -p";
             ExecStart = "${lib.getExe pkgs.waypipe} --socket %h/.waypipe/client.sock client";

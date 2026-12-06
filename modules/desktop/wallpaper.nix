@@ -56,7 +56,7 @@
           awww = {
             Unit = {
               Description = "awww - An Answer to your Wayland Wallpaper Woes";
-              After = [ "graphical-session-pre.target" ];
+              After = [ "graphical-session.target" ];
               PartOf = [ "graphical-session.target" ];
               X-SwitchMethod = "keep-old";
             };

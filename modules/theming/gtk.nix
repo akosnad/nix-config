@@ -22,7 +22,11 @@
       };
     };
 
-    xdg.configFile."gtk-3.0/settings.ini".onChange = "${lib.getExe' pkgs.systemd "systemctl"} --user kill --signal HUP xsettingsd.service";
+    # this makes sure we start xsettingsd after DISPLAY is set by xwayland, which is started by niri,
+    # which is ensured to be running after graphical-session.target.
+    systemd.user.services.xsettingsd.Unit.After = lib.mkForce [ "graphical-session.target" ];
+
+    xdg.configFile."gtk-3.0/settings.ini".onChange = "${lib.getExe' pkgs.systemd "systemctl"} --user kill --signal HUP xsettingsd.service || true";
 
     xdg.portal.extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
   };

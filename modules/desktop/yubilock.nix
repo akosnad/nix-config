@@ -18,7 +18,8 @@
       systemd.user.services.yubilock = {
         Unit = {
           Description = "Yubikey presence locking daemon";
-          After = "graphical-session-pre.target";
+          After = [ "graphical-session.target" ];
+          PartOf = [ "graphical-session.target" ];
           Before = "waybar.service";
         };
         Service = {
