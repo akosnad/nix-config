@@ -68,6 +68,16 @@
                 upstreamModified="$( (jq -r .commit.committer.date | date -f- "+%s") <<<"$upstream")"
                 upstreamTreeHash="$(jq -r .commit.tree.sha <<<"$upstream")"
 
+                # check if our current revision is on the default branch, otherwise avoid downgrading
+                selfRev="$(nix flake metadata self --json | jq -r '.revision')"
+                cmp="$(curl -fsSL https://api.github.com/repos/akosnad/nix-config/compare/"$selfRev"...HEAD)"
+                if jq -e '.behind_by > 0' <<<"$cmp" >/dev/null; then
+                  # main branch has commits behind by this branch
+                  #
+                  # main is behind; don't downgrade
+                  exit 1
+                fi
+
                 # check if latest upstream config is newer than current (sanity check)
                 selfModified="$(nix flake metadata self --json | jq '.lastModified')"
                 test "$upstreamModified" -gt "$selfModified"
