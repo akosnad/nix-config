@@ -90,8 +90,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # TODO: switch to `release-26.11` once branched off
-    nixos-wsl.url = "github:nix-community/NixOS-WSL/05721a428830972f025a8575b1a19c418d422d1b";
+    nixos-wsl.url = "github:nix-community/NixOS-WSL/release-26.11";
 
     obelisk.url = "github:obeli-sk/obelisk/latest";
 
