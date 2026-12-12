@@ -1,16 +1,21 @@
 { lib, ... }:
+let
+  stylix.targets = {
+    # disable graphical targets by default.
+    # these are enabled in desktop machines
+    gtk.enable = lib.mkDefault false;
+    qt.enable = lib.mkDefault false;
+    gnome.enable = lib.mkDefault false;
+  };
+
+in
 {
   config.flake.modules.homeManager.base = {
-    stylix.targets = {
+    stylix.targets = stylix.targets // {
       # disable targets that are taking up space unnecessarily
       blender.enable = lib.mkForce false;
       vencord.enable = lib.mkForce false;
 
-      # disable graphical targets by default.
-      # these are enabled in desktop machines
-      gtk.enable = lib.mkDefault false;
-      qt.enable = lib.mkDefault false;
-      gnome.enable = lib.mkDefault false;
       kde.enable = lib.mkDefault false;
     };
   };
@@ -44,6 +49,8 @@
         terminal = 0.9;
         popups = 0.9;
       };
+
+      inherit (stylix) targets;
     };
 
     specialisation = lib.mkIf config.stylix.enable {
