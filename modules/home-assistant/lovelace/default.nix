@@ -9,7 +9,11 @@
           plotly-graph-card
           wallpanel
           webrtc-camera
-          card-mod
+        ];
+
+        customComponents = with pkgs.home-assistant-custom-components; [
+          # successor to card_mod
+          uix
         ];
 
         # sets the mode for default dashboard

@@ -16,7 +16,7 @@
         pinentry.package = if config.gtk.enable then pkgs.pinentry-gnome3 else pkgs.pinentry-curses;
       };
 
-      home.packages = lib.optional config.gtk.enable pkgs.gcr;
+      home.packages = lib.optional config.gtk.enable pkgs.gcr_4;
 
       programs =
         let

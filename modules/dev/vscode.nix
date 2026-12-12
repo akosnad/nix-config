@@ -10,6 +10,8 @@ let
       home.persistence."/persist".directories = [
         ".vscode"
         ".config/Code"
+        ".copilot"
+        ".cache/copilot"
       ];
 
       # TODO: can't install settings.json unter /persist

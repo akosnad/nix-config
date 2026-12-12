@@ -314,8 +314,8 @@
 
       systemd.user.services.waybar = lib.mkForce {
         Unit = {
+          After = [ "graphical-session.target" ];
           PartOf = [ "graphical-session.target" ];
-          After = "graphical-session-pre.target";
           X-SwitchMethod = "reload";
         };
         Install.WantedBy = [ "graphical-session.target" ];

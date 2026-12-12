@@ -52,9 +52,9 @@
       }
     ];
 
-    services.journald.extraConfig = ''
-      SystemMaxUse=5G
-      SystemKeepFree=1G
-    '';
+    services.journald.settings.Journal = {
+      SystemMaxUse = "5G";
+      SystemKeepFree = "1G";
+    };
   };
 }

@@ -64,7 +64,7 @@
         };
 
         xdg.configFile."oh-my-posh/config.json".onChange = lib.mkIf config.programs.zsh.enable ''
-          ${pkgs.procps}/bin/pkill -SIGUSR1 -x zsh
+          ${pkgs.procps}/bin/pkill -SIGUSR1 -x zsh || true
         '';
       };
     };

@@ -12,7 +12,6 @@
       inputs.home-manager.nixosModules.home-manager
       inputs.nixos-wsl.nixosModules.default
       inputs.nix-topology.nixosModules.default
-      inputs.niri-flake.nixosModules.niri
       inputs.stylix.nixosModules.stylix
       inputs.impermanence.nixosModules.impermanence
       inputs.disko.nixosModules.disko

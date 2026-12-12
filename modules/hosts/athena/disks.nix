@@ -1,8 +1,6 @@
 {
   flake.modules.nixos."hosts/athena" = {
     boot.initrd = {
-      systemd.enable = true;
-      luks.fido2Support = false; # systemd handles FIDO2
       luks.devices.root.crypttabExtraOpts = [ "fido2-device=auto" ];
     };
 

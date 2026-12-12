@@ -5,16 +5,14 @@
       earlySetup = false;
     };
 
-    boot = {
-      plymouth = {
-        enable = true;
-        # theme = "spinner-monochrome";
-        # themePackages = [
-        #   (pkgs.plymouth-spinner-monochrome.override {
-        #     inherit (config.boot.plymouth) logo;
-        #   })
-        # ];
+    services.bootvine = {
+      enable = true;
+      settings = {
+        timing.keep-final-frame-for = "2000ms";
       };
+    };
+
+    boot = {
       loader.timeout = 0;
       kernelParams = [
         "quiet"
@@ -25,7 +23,6 @@
         "vt.global_cursor_default=0"
       ];
       consoleLogLevel = 0;
-      initrd.verbose = false;
     };
   };
 }
