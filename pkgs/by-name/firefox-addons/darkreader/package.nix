@@ -6,18 +6,18 @@
 
 buildNpmPackage rec {
   pname = "darkreader";
-  version = "4.9.125";
+  version = "4.9.137";
 
   src = fetchFromGitHub {
     owner = "darkreader";
     repo = "darkreader";
     rev = "v${version}";
-    hash = "sha256-CpDSKiN1291up8BxDAD1E5+wrpuCzEpL5+KQUa5JnjA=";
+    hash = "sha256-zqSx8HQPFfkhjxEUed+GVIPYpQm71hcy1Tb7xyeMbKM=";
   };
 
   patches = [ ./0001-feat-remove-popup-tabs-upon-install-and-uninstall.patch ];
 
-  npmDepsHash = "sha256-ld1hyhyssbG8cI5Kxe5oRECbkFx6hNcoSprIQUf9GAM";
+  npmDepsHash = "sha256-rV9OoN+gH/xiXT8sLoVNasCawMT0ejHmYDuOos4dDdY=";
 
   installPhase = ''
     target_dir="$out/share/mozilla/extensions/{${passthru.storeUuid}}"
