@@ -101,7 +101,7 @@
     };
 
     esphome-yeelight-ceiling-light = {
-      url = "github:syssi/esphome-yeelight-ceiling-light/df472145a25fc5fbf3b23ef382b78a3e77e0a26d";
+      url = "github:syssi/esphome-yeelight-ceiling-light/204c2aacea9fbdff90f69f00f879c2a99943cc11";
       flake = false;
     };
   };
