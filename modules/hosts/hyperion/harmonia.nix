@@ -1,6 +1,6 @@
 {
   config.flake.modules.nixos."hosts/hyperion" =
-    { config, ... }:
+    { pkgs, config, ... }:
     {
       services.harmonia.cache = {
         enable = true;
@@ -29,9 +29,25 @@
       services.nginx.virtualHosts."nix.fzt.one" = {
         forceSSL = true;
         enableACME = true;
-        locations."/" = {
-          proxyPass = "http://127.0.0.1:5959";
-          recommendedProxySettings = true;
+        locations = {
+          # lower priority on LAN,
+          # so clients will prefer it over upstreams
+          "/nix-cache-info" =
+            let
+              f = pkgs.writeTextDir "nix-cache-info" ''
+                StoreDir: /nix/store
+                WantMassQuery: 1
+                Priority: 10
+              '';
+            in
+            {
+              root = "${f}";
+              tryFiles = "${f}/nix-cache-info =404";
+            };
+          "/" = {
+            proxyPass = "http://127.0.0.1:5959";
+            recommendedProxySettings = true;
+          };
         };
       };
     };
