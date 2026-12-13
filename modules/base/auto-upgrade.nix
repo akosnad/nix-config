@@ -6,6 +6,7 @@
       isClean = inputs.self ? rev;
       hasRebootWindow = config.system.autoUpgrade.rebootWindow != null;
       ciApi = "https://ci.fzt.one/api/repos/github/akosnad/nix-config";
+      githubApi = "https://api.github.com/repos/akosnad/nix-config";
       systemAttr = "checks.${config.nixpkgs.hostPlatform.system}.nixos-${config.networking.hostName}";
       autoUpgradeSubstituters = [
         "https://cache.nixos.org/"
@@ -60,35 +61,37 @@
               name = "check-nixos-upgrade";
               runtimeInputs = with pkgs; [ curl jq ];
               text = ''
-                # check if system derivation is built upstream (i.e. by CI/CD or available from substituters)
-                # it's important we query upstream once. it keeps this upgrade invocation atomic
+                # check if system derivation is built by CI/CD.
+                # it's important we query upstream once. it keeps this upgrade invocation atomic.
 
-                # find latest commit on default branch
-                upstream="$(curl -fsL https://api.github.com/repos/akosnad/nix-config/commits/HEAD)"
+                # find latest commit on default branch, the target of this upgrade.
+                upstream="$(curl -fsSL ${githubApi}/commits/HEAD)"
                 upstreamModified="$( (jq -r .commit.committer.date | date -f- "+%s") <<<"$upstream")"
                 upstreamTreeHash="$(jq -r .commit.tree.sha <<<"$upstream")"
 
-                # check if our current revision is on the default branch, otherwise avoid downgrading
+                # check if our current revision is on the default branch, otherwise avoid downgrading.
                 selfRev="$(nix flake metadata self --json | jq -r '.revision')"
-                cmp="$(curl -fsSL https://api.github.com/repos/akosnad/nix-config/compare/"$selfRev"...HEAD)"
+                cmp="$(curl -fsSL ${githubApi}/compare/"$selfRev"...HEAD)"
+                # behind_by > 0                    => we're not on the default branch, and it's behind this branch. this would be a downgrade.
+                # behind_by == 0 and ahead_by > 0  => we're on the default branch, and we're out of date. we can upgrade.
+                # behind_by == 0 and ahead_by == 0 => we're on the default branch, and we're up to date. skip the upgrade.
                 if jq -e '.behind_by > 0' <<<"$cmp" >/dev/null; then
-                  # main branch has commits behind by this branch
-                  #
-                  # main is behind; don't downgrade
+                  # would be a downgrade
+                  exit 1
+                fi
+                if jq -e '.ahead_by == 0' <<<"$cmp" >/dev/null; then
+                  # already up-to-date
                   exit 1
                 fi
 
-                # check if latest upstream config is newer than current (sanity check)
+                # check if latest upstream commit is newer than current (sanity check).
                 selfModified="$(nix flake metadata self --json | jq '.lastModified')"
                 test "$upstreamModified" -gt "$selfModified"
 
-                # find latest build corresponding for the found tree hash
-                # result is ordered by build number descending
+                # find latest build corresponding to the found tree hash.
+                # result is ordered by descending build numbers.
                 build="$(curl -fsSL "${ciApi}/builds" | jq "[.items[] | select(.tree_hash == \"$upstreamTreeHash\")][0]")"
                 buildNum="$(jq -r '.number' <<< "$build")"
-
-                # check if build start date is not older than last revision (sanity check)
-                test "$(jq -r '.started_at' <<< "$build" | date -f- '+%s')" -gt "$upstreamModified"
 
                 # check if build has completed and is successful
                 jq -e '.status == "succeeded"' <<< "$build" > /dev/null
@@ -103,11 +106,14 @@
               name = "nixos-upgrade";
               runtimeInputs = with pkgs; [ coreutils curl jq nix systemd ];
               text = ''
-                getSystemClosure() {
-                  outPath="$(curl -fsSL "${ciApi}/builds/$NIXOS_CI_BUILD_NUM/attrs" | jq -r "[.items[] | select(.attr == \"${systemAttr}\")][0].outputs.out")"
-                  # fetch and return store path of built system closure
-                  nix-store --realise "$outPath" --no-fallback --max-silent-time 300 --timeout 1800 --option substituters '${builtins.concatStringsSep " " autoUpgradeSubstituters}'
-                }
+                profile="/nix/var/nix/profiles/system"
+                outPath="$(curl -fsSL "${ciApi}/builds/$NIXOS_CI_BUILD_NUM/attrs" | jq -r "[.items[] | select(.attr == \"${systemAttr}\")][0].outputs.out")"
+
+                # this does two things:
+                # 1. bump system profile, creating a new one if needed
+                # 2. fetch the system closure if it doesn't yet exist in the local store
+                nix-env --profile "$profile" --set "$outPath" \
+                   --no-fallback --max-silent-time 300 --timeout 1800 --option substituters '${builtins.concatStringsSep " " autoUpgradeSubstituters}'
 
                 canReboot() {
                   ${if !hasRebootWindow then "# no reboot window configured, skipping check" else /* bash */ ''
@@ -123,28 +129,19 @@
                   return 0
                 }
 
-                apply() {
-                  # bump system profile, creating a new one if needed
-                  profile="/nix/var/nix/profiles/system"
-                  nix-env --profile "$profile" --set "$1"
-
-                  ${if config.system.autoUpgrade.allowReboot then /* bash */ ''
-                    if canReboot; then
-                      # we're inside the reboot window or no window is defined
-                      "$profile"/bin/switch-to-configuration "boot"
-                      shutdown -r +1 "nixos-upgrade: rebooting now to apply upgrade"
-                    else
-                      # we're outside the reboot window
-                      "$profile"/bin/switch-to-configuration "${config.system.autoUpgrade.operation}"
-                    fi
-                  '' else /* bash */ ''
-                    # reboot is not allowed
+                ${if config.system.autoUpgrade.allowReboot then /* bash */ ''
+                  if canReboot; then
+                    # we're inside the reboot window or no window is defined
+                    "$profile"/bin/switch-to-configuration "boot"
+                    shutdown -r +1 "nixos-upgrade: rebooting now to apply upgrade"
+                  else
+                    # we're outside the reboot window
                     "$profile"/bin/switch-to-configuration "${config.system.autoUpgrade.operation}"
-                  ''}
-                }
-
-                newPath="$(getSystemClosure)"
-                apply "$newPath"
+                  fi
+                '' else /* bash */ ''
+                  # reboot is not allowed
+                  "$profile"/bin/switch-to-configuration "${config.system.autoUpgrade.operation}"
+                ''}
               '';
             }));
         };
