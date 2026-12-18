@@ -84,6 +84,9 @@
             # popup?
             "www.youtube.com##ytd-rich-section-renderer.ytd-rich-grid-renderer.style-scope"
             "www.youtube.com##grid-shelf-view-model.ytGridShelfViewModelHostHasBottomButton.ytd-item-section-renderer.ytGridShelfViewModelHost"
+            # video page AI buttons
+            "www.youtube.com##yt-button-view-model:has(.you-chat-entrypoint-button)"
+            "www.youtube.com##button-view-model.you-chat-entrypoint-button"
 
             "||3.pcx.hu/images/design/design25/BCK_elem.png$image"
 
