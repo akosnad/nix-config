@@ -24,6 +24,8 @@
         platform = "ledc";
         id = "led_out";
         pin = 27;
+        frequency = "1220Hz";
+        dithering = true;
       }];
 
       e131 = { };
@@ -80,7 +82,6 @@
           platform = "gpio";
           pin = {
             number = "GPIO17";
-            inverted = true;
             mode = { input = true; pullup = true; };
           };
           id = "sw";
@@ -97,6 +98,43 @@
           id = "button";
           name = "Gomb";
           filters = [{ delayed_on_off = "30ms"; }];
+          on_multi_click = [
+            {
+              timing = [ "ON for at most 400ms" ];
+              "then"."light.toggle" = "led";
+            }
+            {
+              timing = [ "ON for at least 500ms" ];
+              "then" = [{
+                while = {
+                  condition."binary_sensor.is_on" = "button";
+                  "then" =
+                    let
+                      granularity = "50ms";
+                      relative_brightness = "1%";
+                    in
+                    [
+                      {
+                        "if" = {
+                          condition."binary_sensor.is_on" = "sw";
+                          "then"."light.dim_relative" = {
+                            id = "led";
+                            inherit relative_brightness;
+                            transition_length = granularity;
+                          };
+                          "else"."light.dim_relative" = {
+                            id = "led";
+                            relative_brightness = "-${relative_brightness}";
+                            transition_length = granularity;
+                          };
+                        };
+                      }
+                      { delay = granularity; }
+                    ];
+                };
+              }];
+            }
+          ];
         }
       ];
     };
