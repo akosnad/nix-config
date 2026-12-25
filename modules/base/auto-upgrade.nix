@@ -66,27 +66,84 @@
 
                 # find latest commit on default branch, the target of this upgrade.
                 upstream="$(curl -fsSL ${githubApi}/commits/HEAD)"
-                upstreamModified="$( (jq -r .commit.committer.date | date -f- "+%s") <<<"$upstream")"
                 upstreamTreeHash="$(jq -r .commit.tree.sha <<<"$upstream")"
 
-                # check if our current revision is on the default branch, otherwise avoid downgrading.
-                selfRev="$(nix flake metadata self --json | jq -r '.revision')"
-                cmp="$(curl -fsSL ${githubApi}/compare/"$selfRev"...HEAD)"
-                # behind_by > 0                    => we're not on the default branch, and it's behind this branch. this would be a downgrade.
-                # behind_by == 0 and ahead_by > 0  => we're on the default branch, and we're out of date. we can upgrade.
-                # behind_by == 0 and ahead_by == 0 => we're on the default branch, and we're up to date. skip the upgrade.
-                if jq -e '.behind_by > 0' <<<"$cmp" >/dev/null; then
-                  # would be a downgrade
-                  exit 1
-                fi
-                if jq -e '.ahead_by == 0' <<<"$cmp" >/dev/null; then
-                  # already up-to-date
+                metadata="$(nix flake metadata self --json)"
+                selfRev="$(jq -er '.revision | strings' <<<"$metadata")"
+
+                compareWithHead() {
+                  local response
+                  response="$(curl -sS -w '\n%{http_code}' "${githubApi}/compare/$1...HEAD")"
+                  compareStatus="''${response##*$'\n'}"
+                  compareBody="''${response%$'\n'*}"
+                }
+
+                compareWithHead "$selfRev"
+                canUpgrade=false
+                if [[ "$compareStatus" == "200" ]]; then
+                  if ! jq -e '(.behind_by | type == "number") and (.ahead_by | type == "number")' <<<"$compareBody" >/dev/null; then
+                    echo "GitHub compare response is missing commit counts" >&2
+                    exit 1
+                  fi
+                  if jq -e '.behind_by == 0 and .ahead_by == 0' <<<"$compareBody" >/dev/null; then
+                    # already up-to-date
+                    exit 1
+                  fi
+                  if jq -e '.behind_by == 0 and .ahead_by > 0' <<<"$compareBody" >/dev/null; then
+                    # current revision is an ancestor of default-branch HEAD
+                    canUpgrade=true
+                  fi
+                elif [[ "$compareStatus" != "404" ]]; then
+                  echo "GitHub compare request failed (HTTP $compareStatus)" >&2
                   exit 1
                 fi
 
-                # check if latest upstream commit is newer than current (sanity check).
-                selfModified="$(nix flake metadata self --json | jq '.lastModified')"
-                test "$upstreamModified" -gt "$selfModified"
+                if [[ "$canUpgrade" != true ]]; then
+                  # Squash/rebase merges can replace the PR commit hash. Only
+                  # accept that revision if its exact tree is now on the default branch.
+                  repo="$(curl -fsSL ${githubApi})"
+                  defaultBranch="$(jq -er '.default_branch | strings' <<<"$repo")"
+                  selfCommit="$(curl -fsSL "${githubApi}/commits/$selfRev")"
+                  selfTreeHash="$(jq -er '.commit.tree.sha | strings' <<<"$selfCommit")"
+                  associatedPullRequests="$(curl -fsSL "${githubApi}/commits/$selfRev/pulls")"
+                  mergeRev="$(jq -r --arg branch "$defaultBranch" --arg revision "$selfRev" '
+                    [.[] | select(
+                      .base.ref == $branch and
+                      .head.sha == $revision and
+                      .merged_at != null
+                    )][0].merge_commit_sha // empty
+                  ' <<<"$associatedPullRequests")"
+                  if [[ -z "$mergeRev" ]]; then
+                    echo "Current revision is not on default branch or the tip of a PR merged into it" >&2
+                    exit 1
+                  fi
+
+                  mergeCommit="$(curl -fsSL "${githubApi}/commits/$mergeRev")"
+                  mergeTreeHash="$(jq -er '.commit.tree.sha | strings' <<<"$mergeCommit")"
+                  if [[ "$selfTreeHash" != "$mergeTreeHash" ]]; then
+                    echo "Merged PR tree differs from the current revision; refusing upgrade" >&2
+                    exit 1
+                  fi
+
+                  compareWithHead "$mergeRev"
+                  if [[ "$compareStatus" != "200" ]] ||
+                    ! jq -e '(.behind_by | type == "number") and (.ahead_by | type == "number")' <<<"$compareBody" >/dev/null; then
+                    echo "Could not compare merged PR revision with default-branch HEAD" >&2
+                    exit 1
+                  fi
+                  if jq -e '.behind_by > 0' <<<"$compareBody" >/dev/null; then
+                    echo "Merged PR revision is not an ancestor of default-branch HEAD" >&2
+                    exit 1
+                  fi
+                  if jq -e '.ahead_by == 0' <<<"$compareBody" >/dev/null; then
+                    # the merged PR tree is already at default-branch HEAD
+                    exit 1
+                  fi
+                  if ! jq -e '.behind_by == 0 and .ahead_by > 0' <<<"$compareBody" >/dev/null; then
+                    echo "Merged PR revision is not an ancestor of default-branch HEAD" >&2
+                    exit 1
+                  fi
+                fi
 
                 # find latest build corresponding to the found tree hash.
                 # result is ordered by descending build numbers.
