@@ -74,6 +74,31 @@
           internal = true;
         }
       ];
+
+      binary_sensor = [
+        {
+          platform = "gpio";
+          pin = {
+            number = "GPIO17";
+            inverted = true;
+            mode = { input = true; pullup = true; };
+          };
+          id = "sw";
+          name = "Kapcsoló";
+          filters = [{ delayed_on_off = "30ms"; }];
+        }
+        {
+          platform = "gpio";
+          pin = {
+            number = "GPIO13";
+            inverted = true;
+            mode = { input = true; pullup = true; };
+          };
+          id = "button";
+          name = "Gomb";
+          filters = [{ delayed_on_off = "30ms"; }];
+        }
+      ];
     };
   };
 }
