@@ -1,6 +1,6 @@
 { lib, ... }:
 {
-  config.flake.modules.nixos."hosts/hyperion" =
+  config.flake.modules.nixos.media-server =
     { config, ... }:
     let
       mkNginxReverseProxy = name: port: {

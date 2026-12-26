@@ -1,5 +1,5 @@
 {
-  config.flake.modules.nixos."hosts/hyperion" =
+  config.flake.modules.nixos.media-server =
     { config, ... }:
     {
       services.prowlarr = {

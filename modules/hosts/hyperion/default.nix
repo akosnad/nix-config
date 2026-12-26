@@ -8,6 +8,7 @@
       server
       builder
       use-builders
+      media-server
 
       # boot
       ephemeral-btrfs

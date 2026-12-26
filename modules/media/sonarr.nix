@@ -1,32 +1,32 @@
 {
-  config.flake.modules.nixos."hosts/hyperion" =
+  config.flake.modules.nixos.media-server =
     { config, ... }:
     {
-      services.radarr = {
+      services.sonarr = {
         enable = true;
-        dataDir = "/var/lib/radarr";
+        dataDir = "/var/lib/sonarr";
         settings = {
-          server.urlbase = "/radarr";
+          server.urlbase = "/sonarr";
         };
       };
 
       services.nginx.virtualHosts."${config.networking.hostName}".locations = {
-        "/radarr".proxyPass =
-          "http://127.0.0.1:${toString config.services.radarr.settings.server.port}$request_uri";
+        "/sonarr".proxyPass =
+          "http://127.0.0.1:${toString config.services.sonarr.settings.server.port}$request_uri";
       };
 
       environment.persistence = {
         "/persist".directories = [
           {
-            directory = config.services.radarr.dataDir;
-            inherit (config.services.radarr) user group;
+            directory = config.services.sonarr.dataDir;
+            inherit (config.services.sonarr) user group;
             mode = "u=rwx,g=rx,o=";
           }
         ];
       };
 
       services.restic.backups.persist.exclude =
-        map (x: "/persist${config.services.radarr.dataDir}/${x}")
+        map (x: "/persist${config.services.sonarr.dataDir}/${x}")
           [
             "MediaCover"
             "logs"
