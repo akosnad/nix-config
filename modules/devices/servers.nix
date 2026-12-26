@@ -24,6 +24,7 @@
         "nominatim"
         "workflows"
         "nix.fzt.one"
+        "pinchflat"
       ];
       forwardedPorts = [
         # qbittorrent
