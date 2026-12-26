@@ -8,6 +8,14 @@
       ciApi = "https://ci.fzt.one/api/repos/github/akosnad/nix-config";
       githubApi = "https://api.github.com/repos/akosnad/nix-config";
       systemAttr = "checks.${config.nixpkgs.hostPlatform.system}.nixos-${config.networking.hostName}";
+      systemProfile = "/nix/var/nix/profiles/system";
+      # "<system out path> <default-branch commit>" of the last auto-upgrade.
+      # Nixbot builds PRs from a local merge commit and reuses that build for the
+      # same tree on the default branch, so the closure's own revision may not
+      # exist upstream. This records the upstream commit the closure was taken for.
+      # TODO: drop once https://github.com/Mic92/nixbot/issues/337 is resolved.
+      upgradeStateDir = "/var/lib/nixos-upgrade";
+      upgradeStateFile = "${upgradeStateDir}/installed";
       autoUpgradeSubstituters = [
         "https://cache.nixos.org/"
         "https://nix.fzt.one/"
@@ -43,6 +51,12 @@
           ];
         };
       };
+      # Persist the whole directory, because the state file is replaced with `mv`,
+      # which fails on a bind-mounted file.
+      environment.persistence."/persist".directories = lib.mkIf config.system.autoUpgrade.enable [
+        upgradeStateDir
+      ];
+
       security.sudo.extraConfig = lib.mkIf config.system.autoUpgrade.enable ''
         ${config.services.webhook.user} ALL=(root) NOPASSWD: ${lib.getExe upgradeTriggerScript}
       '';
@@ -54,22 +68,35 @@
           Nice = "15";
           IOSchedulingPriority = "7";
           RuntimeDirectory = "nixos-upgrade";
+          StateDirectory = "nixos-upgrade";
           EnvironmentFile = "-/run/nixos-upgrade/env";
 
           ExecCondition = lib.getExe (
             pkgs.writeShellApplication {
               name = "check-nixos-upgrade";
-              runtimeInputs = with pkgs; [ curl jq ];
+              runtimeInputs = with pkgs; [ coreutils curl jq ];
               text = ''
                 # check if system derivation is built by CI/CD.
                 # it's important we query upstream once. it keeps this upgrade invocation atomic.
 
                 # find latest commit on default branch, the target of this upgrade.
                 upstream="$(curl -fsSL ${githubApi}/commits/HEAD)"
+                upstreamRev="$(jq -er '.sha | strings' <<<"$upstream")"
                 upstreamTreeHash="$(jq -r .commit.tree.sha <<<"$upstream")"
 
-                metadata="$(nix flake metadata self --json)"
-                selfRev="$(jq -er '.revision | strings' <<<"$metadata")"
+                # Prefer the commit recorded by the last auto-upgrade, but only
+                # while the system profile still points at the closure it installed.
+                selfRev=""
+                if [[ -r ${upgradeStateFile} ]]; then
+                  read -r recordedOutPath recordedRev <${upgradeStateFile} || true
+                  if [[ -n "''${recordedRev:-}" && "''${recordedOutPath:-}" == "$(readlink -f ${systemProfile})" ]]; then
+                    selfRev="$recordedRev"
+                  fi
+                fi
+                if [[ -z "$selfRev" ]]; then
+                  metadata="$(nix flake metadata self --json)"
+                  selfRev="$(jq -er '.revision | strings' <<<"$metadata")"
+                fi
 
                 compareWithHead() {
                   local response
@@ -154,7 +181,7 @@
                 jq -e '.status == "succeeded"' <<< "$build" > /dev/null
 
                 # at this point we have a build we can do the upgrade to
-                printf 'NIXOS_CI_BUILD_NUM=%s\n' "$buildNum" >> /run/nixos-upgrade/env
+                printf 'NIXOS_CI_BUILD_NUM=%s\nNIXOS_UPGRADE_REV=%s\n' "$buildNum" "$upstreamRev" >> /run/nixos-upgrade/env
               '';
             });
 
@@ -163,14 +190,17 @@
               name = "nixos-upgrade";
               runtimeInputs = with pkgs; [ coreutils curl jq nix systemd ];
               text = ''
-                profile="/nix/var/nix/profiles/system"
-                outPath="$(curl -fsSL "${ciApi}/builds/$NIXOS_CI_BUILD_NUM/attrs" | jq -r "[.items[] | select(.attr == \"${systemAttr}\")][0].outputs.out")"
+                profile="${systemProfile}"
+                outPath="$(curl -fsSL "${ciApi}/builds/$NIXOS_CI_BUILD_NUM/attrs" | jq -er "[.items[] | select(.attr == \"${systemAttr}\")][0].outputs.out | strings")"
 
                 # this does two things:
                 # 1. bump system profile, creating a new one if needed
                 # 2. fetch the system closure if it doesn't yet exist in the local store
                 nix-env --profile "$profile" --set "$outPath" \
                    --no-fallback --max-silent-time 300 --timeout 1800 --option substituters '${builtins.concatStringsSep " " autoUpgradeSubstituters}'
+
+                printf '%s %s\n' "$(readlink -f "$profile")" "$NIXOS_UPGRADE_REV" >${upgradeStateFile}.tmp
+                mv ${upgradeStateFile}.tmp ${upgradeStateFile}
 
                 canReboot() {
                   ${if !hasRebootWindow then "# no reboot window configured, skipping check" else /* bash */ ''
