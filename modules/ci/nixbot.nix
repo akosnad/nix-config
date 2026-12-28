@@ -1,14 +1,14 @@
 { inputs, lib, ... }:
 {
-  config.flake.modules.nixos.ci = { config, ... }:
+  config.flake.modules.nixos.ci = { config, pkgs, ... }:
     let
       domain = "ci.fzt.one";
       nixbotSecretKeys = map (s: "nixbot-${s}") [
-        "github-app-key"
-        "github-ssh-key"
         "webhook-secret"
-        "github-oauth-secret"
         "uranus-deploy-key"
+        "forgejo-token"
+        "oidc-client-secret"
+        "ssh-key"
       ];
       nixbotSecrets = lib.genAttrs nixbotSecretKeys (_n: { sopsFile = ./secrets.yaml; });
 
@@ -28,19 +28,33 @@
         ];
         evalMaxMemorySize = 16 * 1024 / evalWorkerCount;
         evalWorkerCount = 4;
-        admins = [ "github:akosnad" ];
-        github = {
+        admins = [ "oidc:auth.fzt.one:702e7ebb-c8ee-4c59-9e9a-a3c1b747bb42" ];
+        privateRepoViewers = {
+          "*" = [ "oidc:auth.fzt.one:702e7ebb-c8ee-4c59-9e9a-a3c1b747bb42" ];
+        };
+        oidc = {
           enable = true;
-          topic = "nixbot-akosnad";
+          name = "auth.fzt.one";
+          discoveryUrl = "https://auth.fzt.one/.well-known/openid-configuration";
+          clientId = "b59e3d1c-0286-4ec4-bf55-e7d7837446ab";
+          clientSecretFile = secretsCfg.nixbot-oidc-client-secret.path;
+        };
+        gitea = {
+          enable = true;
+          instanceUrl = "https://git.fzt.one";
+          tokenFile = secretsCfg.nixbot-forgejo-token.path;
           userAllowlist = [ "akosnad" ];
-          appId = 6029629;
-          appSecretKeyFile = "${secretsCfg.nixbot-github-app-key.path}";
-          webhookSecretFile = "${secretsCfg.nixbot-webhook-secret.path}";
-          oauthId = "Iv23liKJjVYzrxu4US73";
-          oauthSecretFile = "${secretsCfg.nixbot-github-oauth-secret.path}";
+          sshPrivateKeyFile = secretsCfg.nixbot-ssh-key.path;
+          sshKnownHostsFile = pkgs.writeText "nixbot-ssh-known-hosts" (lib.pipe
+            {
+              "git.fzt.one" = ../hosts/uranus/ssh_host_ed25519_key.pub;
+            } [
+            (lib.mapAttrsToList (k: v: "${k} ${lib.pipe (builtins.readFile v) [(lib.match "^(ssh-ed25519 .*) .*$") lib.head ]}"))
+            (lib.concatStringsSep "\n")
+          ]);
         };
         effects.perRepoSecretFiles = {
-          "github:akosnad/personal-site" = config.sops.secrets.nixbot-uranus-deploy-key.path;
+          "gitea:akosnad/personal-site" = config.sops.secrets.nixbot-uranus-deploy-key.path;
         };
       };
 
@@ -58,9 +72,9 @@
       sops.secrets = nixbotSecrets;
 
       programs.ssh.extraConfig = ''
-        Host github.com
-          User git
-          IdentityFile ${config.sops.secrets.nixbot-github-ssh-key.path}
+        Host git.fzt.one
+          User forgejo
+          IdentityFile ${config.sops.secrets.nixbot-ssh-key.path}
           IdentitiesOnly yes
       '';
 
