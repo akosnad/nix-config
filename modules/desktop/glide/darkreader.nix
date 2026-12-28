@@ -151,6 +151,7 @@
               "demo.frigate.video"
               "media.home.arpa"
               "ci.fzt.one"
+              "git.fzt.one"
             ];
           };
       };

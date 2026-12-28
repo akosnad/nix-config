@@ -3,8 +3,6 @@
   config.flake.modules.nixos."hosts/uranus" =
     { config, ... }:
     {
-      services.openssh.openFirewall = lib.mkForce false;
-
       security.acme.defaults = lib.mkForce {
         server = "https://acme-v02.api.letsencrypt.org/directory";
         validMinDays = 30;

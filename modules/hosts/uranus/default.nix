@@ -15,6 +15,7 @@
       arion
       docker-watchtower
       dav
+      forgejo
     ] ++ [{
       home-manager.users.akos = {
         imports = with config.flake.modules.homeManager; [
